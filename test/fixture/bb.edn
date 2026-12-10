@@ -45,5 +45,11 @@
                 "fail" {:exec-fn cmds/fail :bb-transient/silent true}
                 "ask" {:exec-fn cmds/ask}}}
 
+  keyed {:doc "Commands with their own keys"
+         :bb-transient/key "k"
+         :cmd {"zap" {:exec-fn cmds/echo :bb-transient/key "a"}
+               "apple" {:exec-fn cmds/echo}
+               "taken" {:exec-fn cmds/echo :bb-transient/key "q"}}}
+
   -hidden {:task (println "private by name")}
   secret {:private true :task (println "private by flag")}}}

@@ -220,6 +220,7 @@ Cached until bb.edn changes, or REFRESH.  A node is an alist:
   terminal  non-nil when it should run in a terminal
   singleton non-nil when running it again while it runs switches to it
   silent    non-nil when its buffer is shown only on failure or input
+  key       its own key in its menu, from `:bb-transient/key', or nil
   defaults  for a leaf, an alist of option name to cljbang source
   before    the cljbang source of its before hook, or nil
   after     the same for its after hook
@@ -248,6 +249,26 @@ Prefers the letters of NAME in order, then any letter or digit."
                        (not (member k taken))
                        k)))
               candidates)))
+
+(defun bb-transient--keys (nodes taken)
+  "Keys for NODES, in their order, none of them in TAKEN.
+A node's own key, its `:bb-transient/key', is reserved first, so it
+holds whatever the order of NODES; it is ignored, with a message, when
+TAKEN or an earlier node already has it.  The rest are picked from
+their names.  Returns (KEYS . TAKEN), TAKEN with KEYS added."
+  (let* ((own (mapcar (lambda (node)
+                        (when-let* ((k (alist-get 'key node)))
+                          (if (member k taken)
+                              (ignore (message "bb-transient: %s can't have key %s; it's taken"
+                                               (alist-get 'name node) k))
+                            (push k taken)
+                            k)))
+                      nodes))
+         (keys (cl-mapcar (lambda (node k)
+                            (or k (car (push (bb-transient--key (alist-get 'name node) taken)
+                                             taken))))
+                          nodes own)))
+    (cons keys taken)))
 
 ;;;; Building menus
 
@@ -344,15 +365,13 @@ property, so the stub has one, and the menu still stacks on its parent."
 
 (defun bb-transient--define-menu (sym root path node children)
   "Define SYM as a menu over CHILDREN of NODE at PATH in ROOT."
-  (let* ((taken (list "q"))
+  (let* ((keys (car (bb-transient--keys children (list "q"))))
          (suffixes
-          (mapcar (lambda (child)
-                    (let ((key (bb-transient--key (alist-get 'name child) taken)))
-                      (push key taken)
-                      (list key (bb-transient--describe child)
-                            (bb-transient--define
-                             root (append path (list (alist-get 'name child))) child))))
-                  children))
+          (cl-mapcar (lambda (child key)
+                       (list key (bb-transient--describe child)
+                             (bb-transient--define
+                              root (append path (list (alist-get 'name child))) child)))
+                     children keys))
          (heading (concat "bb " (string-join path " "))))
     (bb-transient--eval
      `(transient-define-prefix ,sym ()
@@ -951,18 +970,22 @@ opened; see `bb-transient--define'."
       (unless (and (not refresh)
                    (get sym 'transient--prefix)
                    (equal built (get sym 'bb-transient-built)))
-        ;; Pushing reverses `found', so the groups end up innermost first.
-        (pcase-dolist (`(,label ,dir ,tree) found)
-          (push (vconcat
-                 (list (if (cdr layers) label "bb tasks"))
-                 (mapcar (lambda (node)
-                           (let ((key (bb-transient--key (alist-get 'name node) taken)))
-                             (push key taken)
-                             (list key (bb-transient--describe node)
-                                   (bb-transient--define
-                                    dir (list (alist-get 'name node)) node))))
-                         tree))
-                groups))
+        ;; Every layer's own keys are reserved before any key is picked,
+        ;; outermost first; pushing reverses `found', so the groups end
+        ;; up innermost first.
+        (let* ((picked (bb-transient--keys (mapcan (lambda (f) (copy-sequence (nth 2 f))) found)
+                                           taken))
+               (keys (car picked)))
+          (pcase-dolist (`(,label ,dir ,tree) found)
+            (push (vconcat
+                   (list (if (cdr layers) label "bb tasks"))
+                   (cl-mapcar (lambda (node key)
+                                (list key (bb-transient--describe node)
+                                      (bb-transient--define
+                                       dir (list (alist-get 'name node)) node)))
+                              tree keys))
+                  groups)
+            (setq keys (nthcdr (length tree) keys))))
         (put sym 'bb-transient-root root)
         (put sym 'bb-transient-layers layers)
         (bb-transient--eval

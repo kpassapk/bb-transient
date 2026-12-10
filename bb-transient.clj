@@ -14,6 +14,12 @@
 ;; goes for `:bb-transient/singleton true' and "singleton": true, and
 ;; for `:bb-transient/silent true' and "silent": true.
 ;;
+;; `:bb-transient/key "p"', in a task map or on its :exec-fn's
+;; metadata (the task map winning), carries "key": "p": the key the
+;; node gets in its menu, whatever the order of its :cmd table.  A
+;; :cmd table of more than eight entries is a hash map, whose order
+;; changes as entries come and go, so its keys need this to hold still.
+;;
 ;; `:bb-transient/defaults' maps option names to cljbang forms that
 ;; Emacs evaluates to fill those options in.  The top-level one in
 ;; bb.edn covers every leaf with that option; one in a task map or on
@@ -93,6 +99,9 @@
 (defn- silent? [& maps]
   (boolean (some :bb-transient/silent maps)))
 
+(defn- menu-key [& maps]
+  (some :bb-transient/key maps))
+
 (defn- hooks
   "The hooks in MAPS (earlier ones win), as strings."
   [& maps]
@@ -125,6 +134,7 @@
       (terminal? task m) (assoc :terminal true)
       (singleton? task m) (assoc :singleton true)
       (silent? task m) (assoc :silent true)
+      (menu-key task m) (assoc :key (menu-key task m))
       d (assoc :defaults d)
       err (assoc :error err))))
 
@@ -144,13 +154,15 @@
                                               (catch Exception e [nil (ex-message e)]))]
                            (cond-> {:name nm :doc (:doc v)
                                     :children (mapv (fn [[k c]] (node root defaults k c)) cmd)}
+                             (menu-key v) (assoc :key (menu-key v))
                              err (assoc :error err)))
             (:exec-fn v) (leaf defaults nm (:doc v) v)
             :else        (cond-> (merge {:name nm :doc (:doc v) :options []}
                                            (hooks v))
                            (terminal? v) (assoc :terminal true)
                            (singleton? v) (assoc :singleton true)
-                           (silent? v) (assoc :silent true)))))))
+                           (silent? v) (assoc :silent true)
+                           (menu-key v) (assoc :key (menu-key v))))))))
 
 (defn- public-task? [[k v]]
   (and (symbol? k)
