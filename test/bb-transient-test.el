@@ -41,6 +41,32 @@ As pressing their keys would; `bb-transient--setup' must have run."
     (should (equal (mapcar (lambda (n) (alist-get 'name n)) tree)
                    '("zeta" "greet" "echo" "broken" "table" "tui" "serve" "hooks" "noted" "silent" "keyed")))))
 
+(ert-deftest bb-transient-test-cache-source-change ()
+  "Editing a :cmd table's namespace reads the tree again; bb.edn is untouched."
+  (let* ((dir (file-name-as-directory (make-temp-file "bb-transient-src" t)))
+         (src (expand-file-name "src/tbl.clj" dir))
+         (write (lambda (name time)
+                  (with-temp-file src
+                    (insert (format "(ns tbl)\n(defn f [_])\n(def table {%S {:exec-fn #'f}})\n" name)))
+                  (set-file-times src time)))
+         (names (lambda ()
+                  (mapcar (lambda (n) (alist-get 'name n))
+                          (alist-get 'children (car (bb-transient-tasks dir)))))))
+    (unwind-protect
+        (progn
+          (make-directory (file-name-directory src))
+          (with-temp-file (expand-file-name "bb.edn" dir)
+            (insert "{:paths [\"src\"] :tasks {t {:cmd tbl/table}}}"))
+          (funcall write "one" (time-subtract nil 60))
+          (should (equal (funcall names) '("one")))
+          (should (member (file-truename src)
+                          (mapcar #'file-truename
+                                  (alist-get 'sources (bb-transient--read dir)))))
+          (funcall write "two" nil)
+          (should (equal (funcall names) '("two"))))
+      (remhash dir bb-transient--cache)
+      (delete-directory dir t))))
+
 (ert-deftest bb-transient-test-tree-specs ()
   (let* ((tree (bb-transient-tasks bb-transient-test--fixture t))
          (greet (bb-transient-test--find "greet" tree))
