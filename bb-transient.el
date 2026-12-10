@@ -146,7 +146,8 @@ in order, each seeing the previous one's words.")
 ;;;; Reading the command tree
 
 (defvar bb-transient--cache (make-hash-table :test #'equal)
-  "Project root -> (MTIME . RESULT), RESULT the parsed introspection.")
+  "Project root -> (STAMP . RESULT), RESULT the parsed introspection.
+STAMP is from `bb-transient--stamp'.")
 
 (defvar bb-transient--copy nil
   "Non-nil when the next command picked is copied, not run.
@@ -195,22 +196,33 @@ An alist of `tasks' and, if bb.edn has them, `cljbang-paths'."
                                :null-object nil :false-object nil)))
       (delete-file stderr))))
 
+(defun bb-transient--stamp (root sources)
+  "The modification times of ROOT's bb.edn and of SOURCES, files.
+A file that is gone has nil."
+  (mapcar (lambda (file)
+            (file-attribute-modification-time (file-attributes file)))
+          (cons (expand-file-name "bb.edn" root) sources)))
+
 (defun bb-transient--read (root &optional refresh)
-  "The introspection of the project in ROOT, cached until bb.edn changes.
+  "The introspection of the project in ROOT, cached until its files change.
+Those are bb.edn and the source files it loaded, its `sources'.
 REFRESH reads it again regardless."
   (let* ((root (file-name-as-directory (expand-file-name root)))
-         (mtime (file-attribute-modification-time
-                 (file-attributes (expand-file-name "bb.edn" root))))
          (hit (gethash root bb-transient--cache)))
-    (if (and hit (not refresh) (equal (car hit) mtime))
+    (if (and hit (not refresh)
+             (equal (car hit)
+                    (bb-transient--stamp root (alist-get 'sources (cdr hit)))))
         (cdr hit)
       (let ((result (bb-transient--introspect root)))
-        (puthash root (cons mtime result) bb-transient--cache)
+        (puthash root (cons (bb-transient--stamp root (alist-get 'sources result))
+                            result)
+                 bb-transient--cache)
         result))))
 
 (defun bb-transient-tasks (root &optional refresh)
   "The bb tasks of the project in ROOT, as a list of nodes.
-Cached until bb.edn changes, or REFRESH.  A node is an alist:
+Cached until bb.edn or a source file it loads changes, or REFRESH.
+A node is an alist:
 
   name      the task or subcommand name
   doc       its one-line doc, or nil

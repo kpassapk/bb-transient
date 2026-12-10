@@ -33,6 +33,10 @@
 ;; winning.  A node that has one carries it as a string:
 ;; "before": "forge.hooks/save-book".  The top-level
 ;; `:bb-transient/cljbang-paths' is sent once, next to "tasks".
+;;
+;; "sources" lists the files of the namespaces loaded while reading,
+;; such as those holding the :exec-fns and :cmd tables, so Emacs can
+;; read again when one of them changes, not only when bb.edn does.
 
 (ns bb-transient.introspect
   (:require [babashka.classpath :as cp]
@@ -158,11 +162,22 @@
                              err (assoc :error err)))
             (:exec-fn v) (leaf defaults nm (:doc v) v)
             :else        (cond-> (merge {:name nm :doc (:doc v) :options []}
-                                           (hooks v))
+                                        (hooks v))
                            (terminal? v) (assoc :terminal true)
                            (singleton? v) (assoc :singleton true)
                            (silent? v) (assoc :silent true)
                            (menu-key v) (assoc :key (menu-key v))))))))
+
+(defn- sources
+  "The source files of the loaded namespaces: those with a file of their own."
+  []
+  (->> (all-ns)
+       (keep (fn [ns] (some (fn [v] (when (var? v) (:file (meta v))))
+                            (vals (ns-interns ns)))))
+       (filter #(and (string? %) (fs/absolute? %) (fs/exists? %)))
+       distinct
+       sort
+       vec))
 
 (defn- public-task? [[k v]]
   (and (symbol? k)
@@ -174,7 +189,8 @@
       {:keys [tasks]
        defaults :bb-transient/defaults
        paths :bb-transient/cljbang-paths} (read-config config)]
-  (println (json/generate-string
-            (cond-> {:tasks (mapv (fn [[k v]] (node root defaults k v))
-                                  (filter public-task? tasks))}
-              paths (assoc :cljbang-paths paths)))))
+  (let [tasks (mapv (fn [[k v]] (node root defaults k v))
+                    (filter public-task? tasks))]
+    (println (json/generate-string
+              (cond-> {:tasks tasks :sources (sources)}
+                paths (assoc :cljbang-paths paths))))))

@@ -65,10 +65,11 @@ Tasks named `-foo` or marked `:private true` are hidden.
 | `_`   | options menu | copy the command line instead of running it            |
 | `_`   | top menu     | copy instead of run for the next command picked        |
 | `C-u` | any menu     | run a bare command (no options menu) in a terminal     |
-| `g`   | top menu     | re-read the task tree (after editing a spec in `.clj`) |
+| `g`   | top menu     | re-read the task tree and recompile hooks              |
 
 The tree is cached per project and re-read automatically when `bb.edn`
-changes.
+or a source file it loads (an `:exec-fn`'s or a `:cmd` table's
+namespace, or one they require) changes.
 
 ## Task options
 
