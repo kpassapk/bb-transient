@@ -90,6 +90,7 @@ map wins). Hooks and defaults on metadata must be quoted.
 | `:bb-transient/terminal`  | run in a real terminal (for TUIs)            |
 | `:bb-transient/singleton` | only one running copy                        |
 | `:bb-transient/silent`    | show output only on failure or a prompt      |
+| `:bb-transient/key`       | its key in the menu, e.g. `"p"`              |
 | `:bb-transient/before`    | cljbang hook called before the command       |
 | `:bb-transient/after`     | cljbang hook called after the command exits  |
 | `:bb-transient/defaults`  | fill options from where point is             |
@@ -229,6 +230,12 @@ Every command runs from the current project, as `bb --config
 <other>/bb.edn <task>`. Inner tasks hide outer ones of the same name
 (`:cmd` tables aren't merged). Outer projects get keys first, so shared
 keys stay stable across projects.
+
+Keys are otherwise picked from each name in turn, so adding a command
+can move another's key. A `:cmd` table of more than eight entries is
+a hash map, too, and its order changes whenever an entry is added.
+Give a command `:bb-transient/key` to hold its key still; such keys
+are reserved before any other is picked.
 
 ### Lisp API
 

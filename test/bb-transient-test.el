@@ -39,7 +39,7 @@ As pressing their keys would; `bb-transient--setup' must have run."
 (ert-deftest bb-transient-test-tree-order-and-privacy ()
   (let ((tree (bb-transient-tasks bb-transient-test--fixture t)))
     (should (equal (mapcar (lambda (n) (alist-get 'name n)) tree)
-                   '("zeta" "greet" "echo" "broken" "table" "tui" "serve" "hooks" "noted" "silent")))))
+                   '("zeta" "greet" "echo" "broken" "table" "tui" "serve" "hooks" "noted" "silent" "keyed")))))
 
 (ert-deftest bb-transient-test-tree-specs ()
   (let* ((tree (bb-transient-tasks bb-transient-test--fixture t))
@@ -455,6 +455,31 @@ As pressing their keys would; `bb-transient--setup' must have run."
   (should (eq (alist-get 'silent (bb-transient-test--leaf '("silent" "ok"))) t))
   (should (eq (alist-get 'silent (bb-transient-test--leaf '("silent" "ask"))) t))
   (should-not (alist-get 'silent (bb-transient-test--leaf '("echo")))))
+
+(ert-deftest bb-transient-test-tree-key ()
+  (let ((keyed (bb-transient-test--find "keyed" (bb-transient-tasks bb-transient-test--fixture t))))
+    (should (equal (alist-get 'key keyed) "k"))
+    (should (equal (alist-get 'key (bb-transient-test--leaf '("keyed" "zap"))) "a"))
+    (should-not (alist-get 'key (bb-transient-test--leaf '("keyed" "apple"))))))
+
+(defun bb-transient-test--menu-keys (sym)
+  "The keys of SYM's first group, in order."
+  (mapcar (lambda (s) (plist-get (cdr s) :key))
+          (aref (car (aref (get sym 'transient--layout) 2)) 2)))
+
+(ert-deftest bb-transient-test-own-keys ()
+  "A node's own key is reserved before the others are picked."
+  (let* ((bb-transient-layers-functions nil)
+         (top (bb-transient--setup bb-transient-test--fixture t))
+         (keyed (bb-transient-test--open bb-transient-test--fixture '("keyed"))))
+    ;; zap has its own "a", so apple, which comes later, gets "p";
+    ;; "q" quits, so taken falls back to a key of its name.
+    (should (equal (bb-transient-test--menu-keys keyed) '("a" "p" "t")))
+    ;; A top-level task's own key counts too.
+    (should (eq (cl-loop for s in (aref (car (aref (get top 'transient--layout) 2)) 2)
+                         when (equal (plist-get (cdr s) :key) "k")
+                         return (plist-get (cdr s) :command))
+                (bb-transient--sym bb-transient-test--fixture '("keyed"))))))
 
 (ert-deftest bb-transient-test-setup-silent-default ()
   (let* ((root bb-transient-test--fixture)
